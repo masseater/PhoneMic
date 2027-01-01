@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+<PropertyGroup>
+<TargetFramework>net8.0-windows</TargetFramework>
+<UseWindowsForms>true</UseWindowsForms><OutputType>WinExe</OutputType>
+<ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+<AssemblyName>PhoneMic.USB</AssemblyName><RootNamespace>PhoneMic</RootNamespace>
+<DefineConstants>$(DefineConstants);USB_MIC</DefineConstants>
+</PropertyGroup>
+<ItemGroup>
+<PackageReference Include="QRCoder" Version="1.6.0"/>
+<Compile Include="../src/Program.cs;../src/PhoneMicDevice.cs"/>
+<EmbeddedResource Include="../src/phone.html" LogicalName="PhoneMic.phone.html"/>
+<EmbeddedResource Include="../src/processor.js" LogicalName="PhoneMic.processor.js"/>
+</ItemGroup>
+</Project>

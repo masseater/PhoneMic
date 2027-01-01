@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PhoneMic</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111a29;color:#f4f7ff;font:16px -apple-system,sans-serif;text-align:center}
+main{margin:auto;width:min(92%,400px);padding:7vh 14px}h1{letter-spacing:-1px;font-size:28px;margin:0}small,p{color:#abbaCF;line-height:1.8}h2{font-size:18px;min-height:48px;margin:5vh 0 0}
+button{font:inherit;font-weight:700;border:none;color:#111a29;background:#70f6ce;border-radius:16px;width:100%;padding:16px}
+#go{width:190px;height:190px;border-radius:50%;box-shadow:0 0 0 12px #70f6ce12;display:inline-flex;align-items:center;justify-content:center;flex-direction:column;gap:12px}
+#go.off{background:#ffca88}#stop{background:#283a51;color:white}#track{margin:44px auto 26px;background:#29394f;height:8px;border-radius:9px;overflow:hidden}#volume{height:100%;background:aquamarine;transition:width .08s;width:0}p{font-size:14px}
+
+#help{margin:14px 0 24px;text-align:left;font-size:15px;line-height:1.6;background:#20324a;border-radius:12px;padding:14px;white-space:pre-line}#help:not([hidden])+#go{height:130px;width:130px}
+#copy{background:transparent;color:#70f6ce;font-size:15px;padding:8px}#resume{margin-bottom:20px}input{width:100%;font-size:16px}
+#help a:not([hidden]){display:block;color:#70f6ce;text-align:center;padding:10px;font-weight:bold} #go{font-size:15px} #help:not([hidden])+#resume+#go{margin-top:10px}
+</style>
+<main><h1>PhoneMic</h1><small>iPhone　→　Windows ・ PhoneMic</small>
+<h2 id="state" aria-live="polite">マイクを接続できます</h2>
+<div id="help" hidden><a id="tab" target="_blank" rel="noopener noreferrer">新しいタブで再接続</a><a id="chrome" hidden>Chrome で開く</a></div><button id="resume" hidden>音声処理を開始</button><button id="go"><svg width="56" height="56" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><rect x="17" y="4" width="14" height="26" rx="7"/><path d="M10 22a14 14 0 0 0 28 0M24 36v8M17 44h14"/></svg><span id="action">マイクを使う</span></button>
+<div id="track"><div id="volume"></div></div>
+<button id="stop" hidden>接続を終了</button>
+<p>送信中はこの画面を開いたままにしてください。<br>音声はこのアプリには保存されません。</p><button id="copy">別のブラウザー用にリンクをコピー</button><input id="link" readonly hidden></main>
+<script>
+const el=id=>document.getElementById(id),state=el('state'),go=el('go'),action=el('action'),stopBtn=el('stop'),volume=el('volume')
+const key=location.hash.slice(1)
+let current
+const help=el('help'),resume=el('resume')
+
+el('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(location.href);el('copy').textContent='コピーしました。別のブラウザーに貼り付けてください'}
+ catch{const box=el('link');box.hidden=false;box.value=location.href;box.select()}
+}
+resume.onclick=()=>{
+ const s=current
+ if(s?.ctx)s.ctx.resume().catch(()=>end(s,'音声処理を開始できません'))
+}
+let pending=null,prepared=null,expiry
+function discard(){
+ pending=null;clearTimeout(expiry)
+ prepared?.getTracks().forEach(t=>t.stop());prepared=null
+}
+function report(code){
+ fetch('/mic-status/'+code,{method:'POST',headers:{'X-PhoneMic':key},cache:'no-store'}).catch(()=>{})
+}
+function deniedUI(e){
+ report(['NotAllowedError','NotFoundError','NotReadableError','SecurityError','AbortError'].includes(e.name)?e.name:'error')
+ state.textContent=e.name==='NotFoundError'?'マイクが見つかりません':'マイクに接続できません'
+ action.textContent='許可を再リクエスト'
+ help.hidden=false
+}
+function promptNow(){
+ const token=pending={}
+ state.textContent='マイクの許可を確認中…'
+ action.textContent='マイクを使う'
+ const wait=setTimeout(()=>{if(token===pending){report('waiting');state.textContent='マイクの応答待ち';help.hidden=false}},4000)
+ let request
+ try{request=navigator.mediaDevices.getUserMedia({audio:true});report("requested")}
+ catch(e){pending=null;clearTimeout(wait);deniedUI(e);return}
+ request.then(stream=>{
+  clearTimeout(wait)
+  if(token!==pending || document.hidden){stream.getTracks().forEach(t=>t.stop());if(token===pending){pending=null;state.textContent='もう一度タップしてください'}return}
+  pending=null;prepared=stream;report('granted')
+  const track=stream.getAudioTracks()[0]
+  track.enabled=false
+  help.hidden=true;state.textContent='マイク接続済み・未送信'
+  action.textContent='送信開始';stopBtn.hidden=false
+  expiry=setTimeout(()=>{if(prepared===stream)stopBtn.click()},30000)
+  track.onended=()=>{if(prepared===stream)stopBtn.click()}
+ }).catch(e=>{clearTimeout(wait);if(token===pending){pending=null;deniedUI(e)}})
+}
+function end(s,msg){
+ if(!s||current!==s)return
+ current=null;clearTimeout(s.timer);resume.hidden=true;help.hidden=true
+ s.ws?.close();s.stream?.getTracks().forEach(t=>t.stop());s.ctx?.close();s.lock?.release()
+ state.textContent=msg;go.disabled=false;go.className='';stopBtn.hidden=true;action.textContent='マイクを使う';volume.style.width='0'
+}
+stopBtn.onclick=()=>{
+ discard()
+ if(current)end(current,'送信を終了しました')
+ else{stopBtn.hidden=true;help.hidden=true;state.textContent='未接続';action.textContent='マイクを使う'}
+}
+window.onpagehide=()=>stopBtn.click()
+document.onvisibilitychange=()=>{if(document.hidden && (current?.stream||prepared))stopBtn.click()}
+go.onclick=async()=>{
+ if(current){
+  let s=current
+  s.muted=!s.muted;s.track.enabled=!s.muted
+  go.className=s.muted?'off':'';action.textContent=s.muted?'ミュート解除':'ミュート'
+  state.textContent=s.muted?'ミュート中':'送信中'
+  return
+ }
+ if(!/^[A-F0-9]{40}$/.test(key)){state.textContent='PC の QR を読み直してください';return}
+ help.hidden=true
+ if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || window.top!==window.self){
+  state.textContent='この画面ではマイクを使えません'
+  help.hidden=false;return
+ }
+ if(!prepared){promptNow();return}
+ const stream=prepared;prepared=null;clearTimeout(expiry)
+ const s=current={stage:'音声処理'}
+ go.disabled=true;stopBtn.hidden=false
+ try{
+  stream.getAudioTracks()[0].enabled=true
+  s.stream=stream;s.track=stream.getAudioTracks()[0]
+  s.track.onended=()=>end(s,'マイクが停止しました')
+  s.stage='音声処理'
+  state.textContent='マイク取得済み・音声準備中'
+  const ctx=s.ctx=new (window.AudioContext||window.webkitAudioContext)()
+  if(ctx.state!=='running'){
+   resume.hidden=false
+   await ctx.resume()
+   if(current!==s)return
+   resume.hidden=true
+  }
+  if(!ctx.audioWorklet || !window.AudioWorkletNode){
+   end(s,'音声処理に未対応です');help.hidden=false;return
+  }
+  await ctx.audioWorklet.addModule('/processor.js')
+  if(current!==s)return
+  const node=s.node=new AudioWorkletNode(ctx,'pack')
+  s.stage='PC 接続'
+  state.textContent='PC に接続中…'
+  const ws=s.ws=new WebSocket('wss://'+location.host+'/audio?rate='+ctx.sampleRate,key)
+  ws.onclose=e=>end(s,e.reason==='busy'?'別の端末が使用中です':'切断されました。PC の QR と PhoneMic ドライバー を確認してください')
+  ws.onmessage=()=>{
+   if(current!==s)return
+   s.src=ctx.createMediaStreamSource(stream);s.src.connect(node);node.connect(ctx.destination)
+   go.disabled=false;action.textContent='ミュート';state.textContent='送信中'
+   navigator.wakeLock?.request('screen').then(l=>{if(current===s)s.lock=l;else l.release()}).catch(()=>{})
+  }
+  node.port.onmessage=({data})=>{
+   if(current!==s||ws.readyState!==1)return
+   const a=new Int16Array(data)
+   if(s.muted)a.fill(0)
+   if(ws.bufferedAmount<24000)ws.send(data)
+   let peak=0;for(const v of a)peak=Math.max(peak,Math.abs(v))
+   volume.style.width=Math.min(100,peak/160)+'%'
+  }
+ }catch(e){
+  if(current!==s)return
+  end(s,s.stage+' / '+e.name)
+  help.hidden=false
+ }
+}
+const mobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.maxTouchPoints>1
+el('chrome').href=location.href.replace(/^https:/,'googlechromes:')
+el('chrome').hidden=!mobile||/CriOS/.test(navigator.userAgent)
+el('tab').href=location.href
+if(!/^[A-F0-9]{40}$/.test(key)){state.textContent='PC の QR を読み直してください'}
+else if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || window.top!==window.self){
+ report('unsupported');state.textContent='この画面ではマイクを使えません';help.hidden=false
+}else report('open')
+</script></html>

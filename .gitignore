@@ -1,0 +1,18 @@
+# Keep local builds, setup logs, captures and third-party installers private.
+/*
+!/.gitignore
+!/README.md
+!/src/
+!/usb/
+!/test/
+/test/*
+!/test/usbtest/
+/src/PhoneMic.csproj
+**/bin/
+**/obj/
+*.user
+*.log
+*.pcm
+*.exe
+*.zip
+.env*
