@@ -7,7 +7,7 @@
 <DefineConstants>$(DefineConstants);USB_MIC</DefineConstants>
 </PropertyGroup>
 <ItemGroup>
-<PackageReference Include="QRCoder" Version="1.6.0"/>
+<PackageReference Include="QRCoder" Version="1.10.0"/>
 <Compile Include="../src/Program.cs;../src/PhoneMicDevice.cs"/>
 <EmbeddedResource Include="../src/phone.html" LogicalName="PhoneMic.phone.html"/>
 <EmbeddedResource Include="../src/processor.js" LogicalName="PhoneMic.processor.js"/>
